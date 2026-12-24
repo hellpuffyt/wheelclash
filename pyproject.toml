@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wheelclash"
+description = "Shows which installed Python packages overwrote or deleted each other's files"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Hellpuff" }]
+keywords = ["pip", "uv", "site-packages", "virtualenv", "conflict"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Build Tools",
+]
+dependencies = []
+dynamic = ["version"]
+
+[project.optional-dependencies]
+dev = ["mypy==1.19.1", "pip-audit==2.10.0", "pytest==9.0.3", "ruff==0.14.10"]
+
+[project.scripts]
+wheelclash = "wheelclash.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "wheelclash.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+wheelclash = ["py.typed"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"{tests,tools}/*" = ["S"]
+
+[tool.mypy]
+strict = true
+files = ["src/wheelclash"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
