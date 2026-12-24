@@ -1,0 +1,7 @@
+# Changelog
+
+## 0.1.0 (not released)
+
+- First version: files claimed by several packages and whose copy is on the disk, files that are gone,
+  and what could not be checked.
+- Text and JSON reports, exit codes 0, 1 and 2.

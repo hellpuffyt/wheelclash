@@ -1,0 +1,24 @@
+name: Wrong or unclear answer
+description: The report is wrong, or something fails
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make the environment
+      description: The install and uninstall commands, in order, starting from an empty environment. This is the most useful part.
+      render: sh
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What wheelclash printed, and what you expected
+      description: Remove private package names and paths first.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Output of wheelclash --version, your Python version, system and installer
+    validations:
+      required: true
