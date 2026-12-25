@@ -58,7 +58,7 @@ wheelclash demo
 ```
 
 ```text
-DAMAGE FOUND in demo (17 packages, 2038 files)
+DAMAGE FOUND in demo (17 packages, 2113 files)
 
 tach 0.35.3 is damaged: 40 of its 49 files are gone
     ../../../bin/tach
@@ -71,6 +71,8 @@ tach 0.35.3 is damaged: 40 of its 49 files are gone
 
 Gone means deleted by hand or by uninstalling a package with the same files.
 ```
+
+(Printed with Python 3.15. The totals in the first line depend on the versions of Python and pip.)
 
 `demo/bin/pip install --force-reinstall --no-deps tach==0.35.3` repairs it. With uv, the same is
 `uv pip install --python demo --reinstall-package tach tach==0.35.3`.
@@ -135,7 +137,7 @@ from a `.pth` file, and the base Python of an environment with `--system-site-pa
 - **Anything before the install.** It checks what is there, not a requirements file.
 
 This kind of damage is rare. On 129 environments that were already on one Mac, with 4,609 packages, it
-found none: 120 ended with 0, and 9 with 2, because Homebrew and others had left out the `RECORD` files. A
+found none: 120 ended with 0, and 9 with 2, because Homebrew leaves out the `RECORD` files. A
 false alarm is therefore probably rare too, but one Mac is not a survey.
 
 ## Comparison

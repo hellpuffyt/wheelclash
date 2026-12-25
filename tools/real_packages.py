@@ -2,7 +2,7 @@
 
     python tools/real_packages.py FOLDER
 
-FOLDER keeps the downloaded wheels (about 130 MB on a Mac with Apple silicon) and the environments.
+FOLDER keeps the downloaded wheels (about 100 MB on a Mac with Apple silicon) and the environments.
 Needs uv, and a Python with wheels for all the packages. Prints one line for each step.
 """
 

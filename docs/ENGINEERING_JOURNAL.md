@@ -14,12 +14,12 @@ reports". The vote counts are low, and section 5 shows that the fault is rare.
 
 **The search for rivals** was repeated on 24 December 2026, before any code was written:
 
-- GitHub repositories, about 58 queries in three rounds, such as "site-packages collision", "pip clobber",
-  "verify installed packages RECORD", "venv integrity" and "import name collision".
+- GitHub repositories, 52 different queries, listed at the end of this file. The first 20 were sent as exact
+  phrases, which finds little, so most of them were repeated as separate words.
 - GitHub code search, six queries for the logic itself. One of them failed with a server error.
 - All 977,093 names on PyPI, filtered by a pattern for clash, collision, clobber, overwrite, conflict,
   doctor, verify and similar words. The descriptions of 18 matches were read.
-- Four web searches.
+- Five web searches.
 
 | Project | What was read | Difference |
 |---|---|---|
@@ -122,7 +122,7 @@ downloaded. Nothing in these environments was made for this test.
 | With a file that changed its size | 8 |
 | Time for all | 28 seconds on the first run, 132 on a busier machine |
 
-- The nine with exit code 2 have packages without a `RECORD`, most of them from Homebrew.
+- The nine with exit code 2 have packages without a `RECORD`. All nine belong to Homebrew.
 - The changed files are pip's own command scripts in seven environments, and signed native code in one bundled
   Python. As an alarm, all of them would have been false.
 - **Second opinion.** A separate script, written with `importlib.metadata` and plain path joins, counted
@@ -134,8 +134,23 @@ One person's Mac is a small sample.
 
 ## 6. Tests
 
-51 tests. On this Mac they passed with Python 3.10.21, 3.11.4, 3.12.14, 3.13.15, 3.14.7 and 3.15.3, in 6 to
-16 seconds each. One of the tests uses the real pip and one the real uv, both offline.
+51 tests, run on this Mac on 25 December 2026, on the last commit that changed the program or the tests. One of
+the tests uses the real pip and one the real uv, both offline.
+
+```text
+Python 3.10.21
+51 passed in 13.91s
+Python 3.11.4
+51 passed in 7.14s
+Python 3.12.14
+51 passed in 9.91s
+Python 3.13.15
+51 passed in 10.19s
+Python 3.14.7
+51 passed in 8.73s
+Python 3.15.3
+51 passed in 8.07s
+```
 
 `tools/faults.py` puts 39 faults into copies of the program, one at a time. All 39 are noticed. Faults that
 nobody thought of are not in that list. Coverage was not measured.
@@ -151,3 +166,19 @@ nobody thought of are not in that list. Coverage was not measured.
   a made-up environment.
 - **Poetry, PDM and other installers** were not tried on purpose. They write the same `RECORD`.
 - **How often this fault happens to other people** is not known.
+
+## 8. The queries of section 1
+
+wheelclash; python package file conflict; site-packages conflict; site-packages collision; RECORD
+site-packages overwritten; pip file conflicts; installed packages overwrite files python; pip check missing
+files; verify installed packages RECORD; python environment integrity; pip verify RECORD hash; clobbered
+files pip; duplicate files site-packages; module conflicts python packages; venv doctor; python environment
+audit files; wheel collision; namespace clobber python; pip-check files; dist-info RECORD verify;
+site-packages overwritten; pip clobber; site-packages duplicate files; python module conflicts packages;
+site-packages audit; wheel file collision; namespace package clobber; dist-info RECORD; verify pip installed
+hashes; site-packages verify; site-packages doctor; pip debsums; python installed files owner; pip files
+overwritten packages; python packages same files; package file ownership python; python shared files
+packages environment; pip broken install detect; python environment doctor; virtualenv doctor; venv
+integrity; python package integrity installed; pip reinstall broken packages; importlib metadata files
+check; module name collision python; import name collision; shadowed packages python; opencv conflict
+detect; venv health check; wheel conflict; python env check conflicts files; pip uninstall removes files.
