@@ -155,7 +155,6 @@ FAULTS = [
     ("scan.py", "if not rows or any(", "if any(", "an empty RECORD is passed over"),
     ("scan.py", "if outside:", "if False:", "files outside are not mentioned"),
     ("cli.py", "c if c.isprintable() else", "c if True else", "package names can steer the terminal"),
-    ("cli.py", '.replace("\\x7f", "\\\\u007f")', "", "JSON contains a control character"),
     (
         "cli.py",
         'print(f"wheelclash: could not finish: {safe(repr(problem))}", file=sys.stderr)\n        return 2',
@@ -164,6 +163,12 @@ FAULTS = [
     ),
     ("cli.py", 'os.environ.get("VIRTUAL_ENV") or ', "", "the active environment is ignored"),
     ("cli.py", "except BrokenPipeError:", "except ZeroDivisionError:", "a closed pipe is a failure"),
+    (
+        "cli.py",
+        "json.dumps(report, indent=2)",
+        "json.dumps(report, indent=2, ensure_ascii=False)",
+        "JSON contains control characters",
+    ),
 ]
 
 

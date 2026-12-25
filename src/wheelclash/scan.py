@@ -231,7 +231,7 @@ def scan(target: Path, version: str = "", fold: bool | None = None) -> dict[str,
                     claim.hashes.append(parse_hash(digest))
                     claim.sizes.append(size)
                 if outside:
-                    skip(name, f"{outside} of its files are outside the environment")
+                    skip(name, f"files listed outside the environment: {outside}")
 
     return compare(target, packages, skipped, notes)
 

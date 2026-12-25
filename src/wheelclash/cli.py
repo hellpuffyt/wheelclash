@@ -112,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     own = f"python{sys.version_info[0]}.{sys.version_info[1]}" if target == sys.prefix else ""
     try:
         report = scan(Path(target), own)
-        text = json.dumps(report, indent=2).replace("\x7f", "\\u007f") if options.json else render(report)
+        text = json.dumps(report, indent=2) if options.json else render(report)
         print(text, flush=True)
     except BrokenPipeError:
         # The reader, such as head, has enough. Without this Python complains again while closing.

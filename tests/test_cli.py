@@ -64,7 +64,8 @@ def test_names_cannot_steer_the_terminal(env: Env, capsys: pytest.CaptureFixture
     with (info / "RECORD").open("a", encoding="utf-8") as record:
         record.write(f"{evil},,\n")
     for options in ([], ["--json"]):
-        assert main([str(env.root), *options]) == 1
+        # Windows cannot have a file with this name, so there it is "not checked" instead of gone.
+        assert main([str(env.root), *options]) in (1, 2)
         text = capsys.readouterr().out
         assert "u001b" in text or "x1b" in text
         assert all(c.isprintable() or c == "\n" for c in text)

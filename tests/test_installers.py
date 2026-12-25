@@ -40,7 +40,7 @@ def test_install_and_uninstall(tool: str, tmp_path: Path) -> None:
     if tool == "uv" and not shutil.which("uv"):
         pytest.skip("uv is not installed")
     root = tmp_path / "env"
-    venv.create(root, with_pip=False)
+    venv.create(root, symlinks=sys.platform != "win32")
     python = root / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
     choose = ["--python", str(python)]
     run = [sys.executable, "-m", "pip", *choose] if tool == "pip" else ["uv", "pip"]
@@ -54,8 +54,12 @@ def test_install_and_uninstall(tool: str, tmp_path: Path) -> None:
         call("install", *after, "--no-index", "--no-deps", wheel(tmp_path, name))
     report = scan(root)
     assert report["exit_code"] == 1, json.dumps(report, indent=1)
-    assert report["clashes"][0]["different"] == [{"path": "shared/__init__.py", "on_disk": ["beta"]}]
-    assert report["clashes"][0]["identical"] == 2  # same.py and the script
+    clash = report["clashes"][0]
+    # On Windows pip writes the time into the command, so the two copies of shared-tool.exe can differ.
+    different = [file for file in clash["different"] if not file["path"].endswith(".exe")]
+    assert different == [{"path": "shared/__init__.py", "on_disk": ["beta"]}]
+    assert clash["identical"] + len(clash["different"]) == 3
+    assert sys.platform == "win32" or clash["identical"] == 2
     assert not (report["missing"] or report["changed"] or report["not_checked"])
 
     call("uninstall", *after, *(["-y"] if tool == "pip" else []), "beta")

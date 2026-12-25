@@ -207,7 +207,7 @@ def test_files_outside_the_environment_are_not_opened(env: Env, tmp_path: Path) 
         )
     report = scan(env.root)
     assert (report["exit_code"], report["missing"]) == (2, [])
-    assert reasons(report) == {"one": "4 of its files are outside the environment"}
+    assert reasons(report) == {"one": "files listed outside the environment: 4"}
 
 
 @needs_links
@@ -217,7 +217,7 @@ def test_a_linked_folder_that_leads_out_is_not_followed(env: Env, tmp_path: Path
     (env.site / "link").symlink_to(tmp_path / "away")
     with (env.site / "one-1.0.dist-info" / "RECORD").open("a") as record:
         record.write("link/x.py,,\n")
-    assert reasons(scan(env.root)) == {"one": "1 of its files are outside the environment"}
+    assert reasons(scan(env.root)) == {"one": "files listed outside the environment: 1"}
 
 
 @needs_links
