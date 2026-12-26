@@ -30,7 +30,9 @@ def test_report_after_an_uninstall(env: Env, capsys: pytest.CaptureFixture[str])
     env.uninstall("two")
     assert main([str(env.root)]) == 1
     text = capsys.readouterr().out
-    assert "one 1.0 is damaged: 1 of its 4 files are gone\n    a.py\n  Repair: reinstall one." in text
+    assert (
+        "one 1.0 is damaged: 1 of its 4 files are gone\n    a.py\n  Repair: reinstall one (with pip: " in text
+    )
 
 
 def test_report_without_damage(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
@@ -70,6 +72,33 @@ def test_names_cannot_steer_the_terminal(env: Env, capsys: pytest.CaptureFixture
         assert "u001b" in text or "x1b" in text
         assert all(c.isprintable() or c == "\n" for c in text)
     assert safe("ä 日本") == "ä 日本"
+
+
+def test_ignored_damage_is_a_note(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
+    env.install("one", {"tests/deep/a.py": "one", "README.md": "one", "one.py": "1", "tests/b.py": "one"})
+    env.install("two", {"tests/deep/a.py": "two", "README.md": "two", "tests/b.py": "two"})
+    (env.site / "tests" / "b.py").unlink()
+    options = [str(env.root), "--ignore", "tests/*"]
+    assert main(options) == 1
+    assert "1 different" in capsys.readouterr().out
+    assert main([*options, "--ignore", "README.md"]) == 0
+    text = capsys.readouterr().out
+    assert "Ignored as you asked: 3 overwritten or gone: README.md, tests/b.py, tests/deep/a.py" in text
+    (env.site / "one.py").unlink()
+    assert main([*options, "--ignore", "README.md"]) == 1
+    assert "    one.py\n" in capsys.readouterr().out
+
+
+def test_a_shared_file_that_is_gone_is_not_repaired_by_reinstalling_both(
+    env: Env, capsys: pytest.CaptureFixture[str]
+) -> None:
+    env.install("one", {"a.py": "one"})
+    env.install("two", {"a.py": "two"})
+    (env.site / "a.py").unlink()
+    assert main([str(env.root)]) == 1
+    text = capsys.readouterr().out
+    assert "two should have some of the same files. Repair: keep one," in text
+    assert "reinstall one (" not in text
 
 
 def test_json(env: Env, capsys: pytest.CaptureFixture[str]) -> None:

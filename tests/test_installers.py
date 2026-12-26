@@ -77,3 +77,20 @@ def test_install_and_uninstall(tool: str, tmp_path: Path) -> None:
         str(tmp_path / "alpha-1.0-py3-none-any.whl"),
     )
     assert scan(root)["exit_code"] == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symbolic links need extra rights")
+@pytest.mark.skipif(not shutil.which("uv"), reason="uv is not installed")
+def test_uv_with_links_to_its_cache(tmp_path: Path) -> None:
+    root = tmp_path / "env"
+    venv.create(root, symlinks=True)
+    environment = {**os.environ, "UV_CACHE_DIR": str(tmp_path / "cache"), "UV_OFFLINE": "1"}
+    for name in ("alpha", "beta"):
+        command = ["uv", "pip", "install", "--python", str(root), "--link-mode", "symlink", "--no-index"]
+        subprocess.run([*command, wheel(tmp_path, name)], check=True, capture_output=True, env=environment)
+    linked = {path.name for path in root.rglob("*.dist-info/*") if path.is_symlink()}
+    assert "METADATA" in linked and "RECORD" not in linked
+    report = scan(root)
+    assert report["packages"] == {"alpha": "1.0", "beta": "1.0"}
+    assert (report["exit_code"], report["not_checked"]) == (1, [])
+    assert report["clashes"][0]["damaged"] == {"alpha": 1}

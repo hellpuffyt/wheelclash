@@ -8,11 +8,12 @@ import stat
 import unicodedata
 from base64 import urlsafe_b64decode
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from itertools import groupby
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 # These tools keep their own file lists. The RECORD in their packages can differ from what they installed.
 MANAGERS = {"apk", "brew", "conda", "debian", "dpkg", "portage", "rpm"}
@@ -22,6 +23,10 @@ LAYOUT = re.compile(r"/lib[^/]*/((python|pypy)[^/]*/)?(site|dist)-packages$", re
 
 class Unusable(Exception):
     """The environment or a RECORD cannot be read."""
+
+
+class Outside(Unusable):
+    """A metadata file is a link to somewhere else."""
 
 
 Hash = tuple[str, bytes]
@@ -101,10 +106,21 @@ def parse_hash(text: str) -> Hash | None:
     return (algorithm, digest) if len(digest) == hashlib.new(algorithm).digest_size else None
 
 
-def read_record(path: Path) -> Iterator[tuple[str, str, str]]:
-    """The rows of a RECORD, without compiled caches: those are made and deleted freely."""
+def open_metadata(
+    path: Path, inside: str, encoding: str, errors: str | None = None, newline: str | None = None
+) -> TextIO:
+    """Opens only regular files of the environment: a pipe would block, a link could show any file."""
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise Unusable(f"{path.name} is not a regular file")
+    if not Path(os.path.realpath(path)).is_relative_to(inside):
+        raise Outside(f"{path.name} is a link that leads outside the environment")
+    return path.open(encoding=encoding, errors=errors, newline=newline)
+
+
+def read_record(path: Path, inside: str) -> Iterator[tuple[str, str, str]]:
+    """The rows of a RECORD, without folders and compiled caches: those are made and deleted freely."""
     try:
-        with path.open(encoding="utf-8", newline="") as file:
+        with open_metadata(path, inside, encoding="utf-8-sig", newline="") as file:
             rows = [row for row in csv.reader(file) if row]
     except FileNotFoundError:
         raise Unusable("it has no RECORD file") from None
@@ -112,23 +128,31 @@ def read_record(path: Path) -> Iterator[tuple[str, str, str]]:
         raise Unusable("its RECORD file cannot be read") from None
     if not rows or any(not row[0] or "\0" in row[0] for row in rows):
         raise Unusable("its RECORD file is empty or damaged")
+    if not any(re.split(r"[/\\]", row[0])[-2:] == [path.parent.name, "RECORD"] for row in rows):
+        raise Unusable("its RECORD file is incomplete: it does not list itself")
     for row in rows:
         name, digest, size = [*row, "", ""][:3]
         # Apple's Python keeps its compiled files in another folder, not in __pycache__.
-        if "__pycache__" not in re.split(r"[/\\]", name) and (digest or not name.endswith(".pyc")):
+        if "__pycache__" not in re.split(r"[/\\]", name) and (digest or not name.endswith((".pyc", "/"))):
             yield name, digest, size
 
 
-def read_text(path: Path) -> str:
+def read_text(path: Path, inside: str) -> str:
     try:
-        return path.read_text(encoding="utf-8", errors="replace")
+        with open_metadata(path, inside, encoding="utf-8", errors="replace") as file:
+            return file.read()
     except OSError:
         return ""
 
 
-def identity(info: Path) -> tuple[str, str]:
+def lexical(site: str, row: str, paths: Any = os.path) -> str:
+    """Where a row points, worked out without asking the disk. paths is there to test Windows rules."""
+    return str(paths.normpath(paths.join(site, row)))
+
+
+def identity(info: Path, metadata: str = "") -> tuple[str, str]:
     """Name and version from METADATA, or from the folder name if that is missing."""
-    head = re.split(r"\r?\n\r?\n", read_text(info / "METADATA"), maxsplit=1)[0]
+    head = re.split(r"\r?\n\r?\n", metadata, maxsplit=1)[0]
     name = re.search(r"^Name:[ \t]*(\S.*?)\s*$", head, re.MULTILINE)
     version = re.search(r"^Version:[ \t]*(\S.*?)\s*$", head, re.MULTILINE)
     first, _, last = info.name.rsplit(".", 1)[0].partition("-")
@@ -144,7 +168,9 @@ def look(claims: list[Claim], shared: bool) -> tuple[str, list[bool]]:
     try:
         found = os.stat(place)
         if stat.S_ISDIR(found.st_mode):
-            return "missing", []
+            # Some RECORDs list folders, without a hash and a size.
+            promised = any(any(claim.hashes) or any(claim.sizes) for claim in claims)
+            return "missing" if promised else "present", []
         if not stat.S_ISREG(found.st_mode):
             return "unreadable", []
         if not shared:
@@ -168,7 +194,9 @@ def look(claims: list[Claim], shared: bool) -> tuple[str, list[bool]]:
         return "unreadable", []
 
 
-def scan(target: Path, version: str = "", fold: bool | None = None) -> dict[str, Any]:
+def scan(
+    target: Path, version: str = "", fold: bool | None = None, ignore: Sequence[str] = ()
+) -> dict[str, Any]:
     """The whole report, in the form that --json prints."""
     packages: dict[str, Package] = {}
     skipped: list[dict[str, str]] = []
@@ -186,45 +214,69 @@ def scan(target: Path, version: str = "", fold: bool | None = None) -> dict[str,
             return unicodedata.normalize("NFC", path).casefold() if folded else path
 
         inside = key(os.path.join(root, ""))
+
+        def text(path: Path, root: str = root) -> str:
+            try:
+                return read_text(path, root)
+            except Unusable as problem:
+                skip(path.parent.name, str(problem))
+                return ""
+
         if (Path(root) / "conda-meta").is_dir():
             skip("conda packages", "conda keeps its own file lists, see conda doctor")
-        if re.search(r"(?im)^include-system-site-packages\s*=\s*true", read_text(Path(root) / "pyvenv.cfg")):
+        if re.search(r"(?im)^include-system-site-packages\s*=\s*true", text(Path(root) / "pyvenv.cfg")):
             notes.append(
                 "This environment also uses the packages of its base Python. Those were not looked at."
             )
         for info in sorted(site.iterdir()):
             kind = info.suffix.lower()
-            if kind == ".pth" and re.search(r"(?m)^(?!import[ \t]|#|\s*$)", read_text(info)):
-                notes.append(f"{info.name} adds other folders to Python's path. Those were not looked at.")
+            metadata = ""
+            try:
+                # uv can install these two as links to its cache. Nothing depends on them, so that is fine.
+                if kind == ".pth" and re.search(r"(?m)^(?!import[ \t]|#|\s*$)", read_text(info, root)):
+                    notes.append(
+                        f"{info.name} adds other folders to Python's path. Those were not looked at."
+                    )
+                if kind == ".dist-info":
+                    metadata = read_text(info / "METADATA", root)
+            except Outside as problem:
+                if kind == ".pth":
+                    notes.append(f"{problem}. It was not opened.")
+            except Unusable as problem:
+                skip(info.name, str(problem))
             if info.name.startswith("~"):
                 notes.append(f"{info.name} is left over from an interrupted uninstall. pip ignores it.")
             elif kind in (".egg", ".egg-info", ".egg-link"):
                 skip(identity(info)[0], "installed in an old format without a RECORD file")
             elif kind == ".dist-info":
-                name, release = identity(info)
+                name, release = identity(info, metadata)
                 try:
-                    rows = list(read_record(info / "RECORD"))
+                    rows = list(read_record(info / "RECORD", root))
                 except Unusable as problem:
                     skip(name, str(problem))
                     continue
-                if re.search(r'"editable"\s*:\s*true', read_text(info / "direct_url.json")):
+                if re.search(r'"editable"\s*:\s*true', text(info / "direct_url.json")):
                     notes.append(f"{name} is an editable install. Its source folder was not looked at.")
                 package = Package(name, release)
                 known = packages.setdefault(re.sub(r"[-_.]+", "-", name).lower(), package)
                 if known is not package:
                     known.judged = False
                     skip(name, f"recorded twice, as {known.version} and {release}: reinstall it")
-                manager = read_text(info / "INSTALLER").strip().lower()
+                manager = text(info / "INSTALLER").strip().lower()
                 if manager in MANAGERS:
                     known.judged = False
                     skip(name, f"managed by {manager}, which keeps its own file list")
                 outside = 0
                 for row, digest, size in rows:
-                    folder, base = os.path.split(os.path.join(site, row))
+                    path = lexical(str(site), row)
+                    if not key(path).startswith(inside):  # Before anything touches the disk.
+                        outside += 1
+                        continue
+                    folder, base = os.path.split(path)
                     if folder not in parents:
                         parents[folder] = os.path.realpath(folder)
                     place = os.path.join(parents[folder], base)
-                    if base in ("", ".", "..") or not key(place).startswith(inside):
+                    if not key(place).startswith(inside):
                         outside += 1
                         continue
                     claim = known.claims.setdefault(key(place), Claim(row, place))
@@ -233,11 +285,15 @@ def scan(target: Path, version: str = "", fold: bool | None = None) -> dict[str,
                 if outside:
                     skip(name, f"files listed outside the environment: {outside}")
 
-    return compare(target, packages, skipped, notes)
+    return compare(target, packages, skipped, notes, ignore)
 
 
 def compare(
-    target: Path, packages: dict[str, Package], skipped: list[dict[str, str]], notes: list[str]
+    target: Path,
+    packages: dict[str, Package],
+    skipped: list[dict[str, str]],
+    notes: list[str],
+    ignore: Sequence[str],
 ) -> dict[str, Any]:
     owners: dict[str, list[str]] = {}
     for name, package in packages.items():
@@ -245,16 +301,23 @@ def compare(
             owners.setdefault(place, []).append(name)
 
     lost: dict[str, list[str]] = {}
+    rivals: dict[str, set[str]] = {}
     changed: dict[str, list[str]] = {}
+    ignored: list[str] = []
     shared: dict[tuple[str, ...], list[dict[str, Any]]] = {}
     for place, names in owners.items():
         claims = [packages[name].claims[place] for name in names]
         state, mine = look(claims, len(names) > 1)
         row = claims[0].row
+        damaged = any(packages[name].judged for name in names) if state == "missing" else not all(mine)
+        if damaged and any(fnmatchcase(claim.row, pattern) for claim in claims for pattern in ignore):
+            ignored.append(row)
+            continue
         if state in ("missing", "changed"):
             for name, claim in zip(names, claims, strict=True):
                 if packages[name].judged:
                     (lost if state == "missing" else changed).setdefault(name, []).append(claim.row)
+                    rivals.setdefault(name, set()).update(set(names) - {name})
         elif state == "shared":
             on_disk = [packages[name].name for name, own in zip(names, mine, strict=True) if own]
             shared.setdefault(tuple(sorted(names)), []).append({"path": row, "on_disk": on_disk})
@@ -266,19 +329,24 @@ def compare(
     for group, files in sorted(shared.items()):
         differ = sorted((f for f in files if len(f["on_disk"]) < len(group)), key=lambda f: str(f["path"]))
         shown = [packages[name].name for name in group]
-        damaged = Counter(name for file in differ for name in shown if name not in file["on_disk"])
+        losers = Counter(name for file in differ for name in shown if name not in file["on_disk"])
         clashes.append(
             {
                 "packages": shown,
                 "identical": len(files) - len(differ),
                 "different": differ,
-                "damaged": {name: damaged[name] for name in shown if damaged[name]},
+                "damaged": {name: losers[name] for name in shown if losers[name]},
             }
         )
 
     def listing(found: dict[str, list[str]]) -> list[dict[str, Any]]:
         return [
-            {"package": packages[name].name, "recorded": len(packages[name].claims), "files": sorted(files)}
+            {
+                "package": packages[name].name,
+                "recorded": len(packages[name].claims),
+                "files": sorted(files),
+                "also_claimed_by": [packages[other].name for other in sorted(rivals[name])],
+            }
             for name, files in sorted(found.items())
         ]
 
@@ -293,6 +361,7 @@ def compare(
         "clashes": clashes,
         "missing": listing(lost),
         "changed": listing(changed),
+        "ignored": sorted(ignored),
         "not_checked": sorted(skipped, key=lambda item: (item["reason"], item["what"])),
         "notes": notes,
     }

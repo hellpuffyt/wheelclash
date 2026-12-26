@@ -1,11 +1,13 @@
+import ntpath
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 from helpers import Env, digest
 
-from wheelclash.scan import Unusable, find_sites, scan
+from wheelclash.scan import Unusable, find_sites, lexical, scan
 
 needs_links = pytest.mark.skipif(sys.platform == "win32", reason="symbolic links need extra rights")
 
@@ -76,7 +78,9 @@ def test_an_uninstall_deletes_files_of_the_other_package(env: Env) -> None:
     report = scan(env.root)
     assert report["exit_code"] == 1
     # Six: three modules, METADATA, INSTALLER and RECORD. The compiled file does not count.
-    assert report["missing"] == [{"package": "one", "recorded": 6, "files": ["cv/a.py", "cv/b.py"]}]
+    assert report["missing"] == [
+        {"package": "one", "recorded": 6, "files": ["cv/a.py", "cv/b.py"], "also_claimed_by": []}
+    ]
 
 
 def test_a_gone_shared_file_is_gone_for_both(env: Env) -> None:
@@ -98,7 +102,7 @@ def test_a_changed_file_of_one_owner_is_only_a_note(env: Env) -> None:
     env.install("one", {"a.py": "one"})
     (env.site / "a.py").write_text("longer")
     report = scan(env.root)
-    assert report["changed"] == [{"package": "one", "recorded": 4, "files": ["a.py"]}]
+    assert report["changed"] == [{"package": "one", "recorded": 4, "files": ["a.py"], "also_claimed_by": []}]
     assert report["exit_code"] == 0
 
 
@@ -148,6 +152,7 @@ def test_a_shared_file_without_a_usable_hash_is_not_judged(env: Env, bad: str) -
         (None, "it has no RECORD file"),
         (b"", "its RECORD file is empty or damaged"),
         (b",sha256=x,1\n", "its RECORD file is empty or damaged"),
+        (b"a.py,,\n", "its RECORD file is incomplete: it does not list itself"),
         (b"a\0b,,\n", "its RECORD file is empty or damaged"),
         (b"caf\xe9.py,,\n", "its RECORD file cannot be read"),
         (b"a" * 200_000 + b",,\n", "its RECORD file cannot be read"),
@@ -198,16 +203,34 @@ def test_one_project_recorded_twice_does_not_clash_with_itself(env: Env) -> None
     assert "recorded twice, as 1.0 and 2.0" in reasons(report)["one.x"]
 
 
-def test_files_outside_the_environment_are_not_opened(env: Env, tmp_path: Path) -> None:
+def test_files_outside_the_environment_are_not_opened(
+    env: Env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+    real = os.path.realpath
+    monkeypatch.setattr(
+        "os.path.realpath", lambda path, **more: asked.append(str(path)) or real(path, **more)
+    )
     (tmp_path / "secret").write_text("x")
     info = env.install("one", {"a.py": "one"})
     with (info / "RECORD").open("a") as record:
         record.write(
-            f"../../../../secret,,\n{(tmp_path / 'secret').as_posix()},,\n../../../../env2/x,,\n..,,\n"
+            f"../../../../secret,,\n{(tmp_path / 'secret').as_posix()},,\n"
+            "../../../../env2/x,,\n//server/share/x.py,,\n"
         )
     report = scan(env.root)
     assert (report["exit_code"], report["missing"]) == (2, [])
     assert reasons(report) == {"one": "files listed outside the environment: 4"}
+    # They are not even looked up: on Windows that could contact a server.
+    assert not [path for path in asked if "server" in path or "env2" in path or path == str(tmp_path)]
+
+
+@pytest.mark.parametrize(
+    "row", [r"\\server\share\x.py", "//server/share/x.py", r"D:\x.py", r"..\..\..\..\x.py"]
+)
+def test_windows_paths_that_lead_outside(row: str) -> None:
+    assert not lexical(r"C:\env\Lib\site-packages", row, ntpath).startswith("C:\\env\\")
+    assert lexical(r"C:\env\Lib\site-packages", "../../Scripts/x.exe", ntpath) == r"C:\env\Scripts\x.exe"
 
 
 @needs_links
@@ -243,6 +266,46 @@ def test_a_pipe_does_not_block_the_scan(env: Env) -> None:
     (env.site / "a.py").unlink()
     os.mkfifo(env.site / "a.py")
     assert reasons(scan(env.root)) == {"a.py": "a file could not be read"}
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes")
+@pytest.mark.parametrize(
+    "name", ["RECORD", "METADATA", "INSTALLER", "direct_url.json", "x.pth", "pyvenv.cfg"]
+)
+def test_a_pipe_in_the_metadata_does_not_block_the_scan(env: Env, name: str) -> None:
+    info = env.install("one", {"a.py": "one"})
+    path = {"x.pth": env.site, "pyvenv.cfg": env.root}.get(name, info) / name
+    path.unlink(missing_ok=True)
+    os.mkfifo(path)
+    code = f"import sys; from wheelclash.cli import main; sys.exit(main([{str(env.root)!r}]))"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
+    assert done.returncode == 2
+    assert f"{name} is not a regular file" in done.stdout
+
+
+@needs_links
+@pytest.mark.parametrize(
+    "name", ["RECORD", "METADATA", "INSTALLER", "direct_url.json", "x.pth", "pyvenv.cfg"]
+)
+def test_metadata_linked_from_outside_is_not_opened(env: Env, tmp_path: Path, name: str) -> None:
+    info = env.install("one", {"a.py": "one"})
+    (tmp_path / "secret").write_text("Name: TOKEN\nTOKEN,,\none-1.0.dist-info/RECORD,,\n")
+    path = {"x.pth": env.site, "pyvenv.cfg": env.root}.get(name, info) / name
+    path.unlink(missing_ok=True)
+    path.symlink_to(tmp_path / "secret")
+    report = scan(env.root)
+    assert "TOKEN" not in str(report)
+    # uv links these two to its cache. The folder has the name, and a .pth file is only good for a note.
+    assert report["exit_code"] == (0 if name in ("METADATA", "x.pth") else 2)
+    assert report["packages"] == ({} if name == "RECORD" else {"one": "1.0"})
+
+
+def test_folders_and_a_byte_order_mark_in_a_record(env: Env) -> None:
+    info = env.install("one", {"d/a.py": "one"})
+    record = (info / "RECORD").read_text(encoding="utf-8")
+    (info / "RECORD").write_text(f"{record}d/,,\nd,,\n", encoding="utf-8-sig")
+    report = scan(env.root)
+    assert (report["exit_code"], report["missing"]) == (0, [])
 
 
 def test_notes_about_things_elsewhere(env: Env) -> None:

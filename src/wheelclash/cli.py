@@ -52,7 +52,7 @@ def render(report: dict[str, Any]) -> str:
         for name, number in clash["damaged"].items():
             lines.append(f"  {name} is damaged: {number} of these files are not its own.")
         lines.append("  Repair: keep one, uninstall the rest, then reinstall the one you keep.")
-        lines.append("  If you need them all, the last one installed wins for these files.")
+        lines.append("  Only one copy of each file can be there, so they cannot all be complete.")
 
     for item in report["missing"]:
         name, files = item["package"], item["files"]
@@ -61,7 +61,11 @@ def render(report: dict[str, Any]) -> str:
             f"{name} {versions[name]} is damaged: {len(files)} of its {item['recorded']} files are gone",
         ]
         lines += [f"    {file}" for file in shorten(files)]
-        lines.append(f"  Repair: reinstall {name}.")
+        if others := item["also_claimed_by"]:
+            lines.append(f"  {' and '.join(others)} should have some of the same files. Repair: keep one,")
+            lines.append("  uninstall the rest, then reinstall the one you keep.")
+        else:
+            lines.append(f"  Repair: reinstall {name} (with pip: --force-reinstall --no-deps).")
     if report["missing"]:
         lines += ["", "Gone means deleted by hand or by uninstalling a package with the same files."]
 
@@ -71,6 +75,10 @@ def render(report: dict[str, Any]) -> str:
         for clash in report["clashes"]
         if not clash["different"]
     ]
+    if ignored := report["ignored"]:
+        notes.append(
+            f"Ignored as you asked: {len(ignored)} overwritten or gone: {', '.join(shorten(ignored))}"
+        )
     for item in report["changed"]:
         notes.append(
             f"{item['package']}: {count(len(item['files']), 'file')} changed size since the install, "
@@ -99,6 +107,13 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         help="a virtual environment, its Python program, or a site-packages folder (default: the active one)",
     )
+    parser.add_argument(
+        "--ignore",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="do not count damage to files whose RECORD path matches, such as 'tests/*' (repeatable)",
+    )
     parser.add_argument("--json", action="store_true", help="print the whole report as JSON")
     parser.add_argument("--version", action="version", version=f"wheelclash {__version__}")
     options = parser.parse_args(argv)
@@ -111,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     own = f"python{sys.version_info[0]}.{sys.version_info[1]}" if target == sys.prefix else ""
     try:
-        report = scan(Path(target), own)
+        report = scan(Path(target), own, ignore=options.ignore)
         text = json.dumps(report, indent=2) if options.json else render(report)
         print(text, flush=True)
     except BrokenPipeError:
