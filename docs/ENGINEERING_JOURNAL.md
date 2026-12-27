@@ -170,7 +170,9 @@ nobody thought of are not in that list. Coverage was not measured.
 
 ## 7. Not proven
 
-- **Linux and Windows.** CI is set up for both, but it has not run yet. Everything here was run on one Mac.
+- **Windows beyond CI.** The first run there, on 27 December 2026, failed in four tests that were wrong about Windows: two
+  about upper and lower case, and two that got a name of 200,000 letters. The program was not changed. Tests with
+  symbolic links and pipes are skipped there. The numbers above are from one Mac.
   The remark about `.exe` files in the README comes from pip's source (`distlib/scripts.py`), not from a run.
 - **A case-sensitive disk** was only simulated in the tests. This Mac's disk ignores case.
 - **Real Debian and Fedora systems** were not tried. Their packages usually lack a `RECORD`, which gives exit

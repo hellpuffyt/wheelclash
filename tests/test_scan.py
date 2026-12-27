@@ -115,6 +115,8 @@ def test_a_folder_in_the_place_of_a_file_is_a_missing_file(env: Env) -> None:
 
 @pytest.mark.parametrize("fold", [True, False])
 def test_names_that_differ_only_in_case(env: Env, fold: bool) -> None:
+    if sys.platform == "win32" and not fold:
+        pytest.skip("Windows itself gives both names the same spelling")
     env.install("crypto", {"crypto/a.py": "small"})
     env.install("pycryptodome", {"Crypto/a.py": "large"})
     assert len(scan(env.root, fold=fold)["clashes"]) == int(fold)
@@ -157,6 +159,7 @@ def test_a_shared_file_without_a_usable_hash_is_not_judged(env: Env, bad: str) -
         (b"caf\xe9.py,,\n", "its RECORD file cannot be read"),
         (b"a" * 200_000 + b",,\n", "its RECORD file cannot be read"),
     ],
+    ids=["absent", "empty", "no name", "without itself", "zero byte", "not UTF-8", "long line"],
 )
 def test_a_bad_record_is_reported(env: Env, content: bytes | None, reason: str) -> None:
     info = env.install("one", {"a.py": "one"})
@@ -195,12 +198,12 @@ def test_conda_environments_are_never_fully_checked(env: Env) -> None:
 
 
 def test_one_project_recorded_twice_does_not_clash_with_itself(env: Env) -> None:
-    env.install("One_X", {"a.py": "old", "gone.py": ""}, version="1.0")
-    env.install("one.x", {"a.py": "new"}, version="2.0")
+    env.install("one.X", {"a.py": "old", "gone.py": ""}, version="1.0")
+    env.install("one_x", {"a.py": "new"}, version="2.0")
     (env.site / "gone.py").unlink()
     report = scan(env.root)
     assert (report["exit_code"], report["clashes"], report["missing"]) == (2, [], [])
-    assert "recorded twice, as 1.0 and 2.0" in reasons(report)["one.x"]
+    assert "recorded twice, as 1.0 and 2.0" in reasons(report)["one_x"]
 
 
 def test_files_outside_the_environment_are_not_opened(
