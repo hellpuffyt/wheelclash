@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+UNBROKEN = ("cli.py", "SHOWN = 5", "SHOWN = 5", "nothing")
 FAULTS = [
     # file, original, broken, what the fault means
     (
@@ -80,10 +81,15 @@ FAULTS = [
         "a damaged hash counts",
     ),
     ("scan.py", 'if "__pycache__" not in re.split(r"[/\\\\]", name) and', "if", "deleted caches are damage"),
-    ("scan.py", '(digest or not name.endswith(".pyc"))', "True", "compiled files elsewhere are outside"),
     (
         "scan.py",
-        '(digest or not name.endswith(".pyc"))',
+        '(digest or not name.endswith((".pyc", "/")))',
+        "True",
+        "compiled files elsewhere are outside",
+    ),
+    (
+        "scan.py",
+        '(digest or not name.endswith((".pyc", "/")))',
         'not name.endswith(".pyc")',
         "a shipped .pyc is ignored",
     ),
@@ -100,7 +106,13 @@ FAULTS = [
         "folded = not ignores_case(site) if fold is None else fold",
         "the disk's answer about case is reversed",
     ),
-    ("scan.py", "or not key(place).startswith(inside)", "", "files outside the environment are opened"),
+    ("scan.py", "if not key(path).startswith(inside):", "if False:", "outside paths are looked up first"),
+    (
+        "scan.py",
+        "if not key(place).startswith(inside):",
+        "if False:",
+        "a linked folder that leads out is followed",
+    ),
     (
         "scan.py",
         'inside = key(os.path.join(root, ""))',
@@ -169,6 +181,35 @@ FAULTS = [
         "json.dumps(report, indent=2, ensure_ascii=False)",
         "JSON contains control characters",
     ),
+    ("scan.py", "if not stat.S_ISREG(path.stat().st_mode):", "if False:", "a pipe in the metadata blocks"),
+    ("scan.py", ".is_relative_to(inside)", ".is_absolute()", "metadata links show outside files"),
+    ("scan.py", "raise Outside(", "raise Unusable(", "uv's links to its cache are a problem"),
+    (
+        "scan.py",
+        '[path.parent.name, "RECORD"] for',
+        '[path.parent.name, "RECORD"] or True for',
+        "a cut RECORD is fine",
+    ),
+    ("scan.py", 'encoding="utf-8-sig"', 'encoding="utf-8"', "a byte order mark is part of a name"),
+    (
+        "scan.py",
+        'return "missing" if promised else "present", []',
+        'return "missing", []',
+        "folder rows are gone files",
+    ),
+    ("scan.py", "if damaged and any(", "if False and any(", "--ignore does nothing"),
+    (
+        "scan.py",
+        "if damaged and any(fnmatchcase(claim.row, pattern)",
+        "if damaged and any(True",
+        "--ignore hides all damage",
+    ),
+    (
+        "cli.py",
+        'if others := item["also_claimed_by"]:',
+        "if others := []:",
+        "two owners of a gone file each get reinstalled",
+    ),
 ]
 
 
@@ -179,11 +220,11 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "src"
         environment = {**os.environ, "PYTHONPATH": str(source), "PYTHONDONTWRITEBYTECODE": "1"}
-        for number, (name, original, broken, meaning) in enumerate(FAULTS, 1):
+        for number, (name, original, broken, meaning) in enumerate([UNBROKEN, *FAULTS]):
             text = (ROOT / "src" / "wheelclash" / name).read_text(encoding="utf-8")
             if text.count(original) != 1:
                 raise SystemExit(f"fault {number}: the original text is not there exactly once: {original}")
-            if not first <= number <= last:
+            if number and not first <= number <= last:
                 continue
             shutil.rmtree(source, ignore_errors=True)
             shutil.copytree(ROOT / "src", source, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
@@ -208,6 +249,10 @@ def main() -> int:
                 code, output = 1, "FAILED: the program hangs"
             if code not in (0, 1) or (code == 1 and "FAILED" not in output):
                 raise SystemExit(f"fault {number}: the tests did not run\n{output}")
+            if number == 0:
+                if code:
+                    raise SystemExit(f"the tests fail without a fault\n{output}")
+                continue
             missed += code == 0
             print(f"{number:2} {'noticed' if code else 'MISSED '} {meaning}", flush=True)
     return int(missed > 0)
