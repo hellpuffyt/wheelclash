@@ -10,7 +10,7 @@ there how anyone would know that this had happened. [uv #16546](https://github.c
 asks for an error, and [uv #17645](https://github.com/astral-sh/uv/issues/17645) describes `typer` losing its
 files when `typer-slim` was removed. The text of
 [uv pull request #13437](https://github.com/astral-sh/uv/pull/13437) says: "We regularly get confusing bug
-reports". The vote counts are low, and section 5 shows that the fault is rare.
+reports". The vote counts are low, and section 5 found no case on one Mac.
 
 **The search for rivals** was repeated on 24 December 2026, before any code was written:
 
@@ -52,6 +52,9 @@ statement about these searches, not about the world. pip or uv could add this to
 | Upper and lower case | The disk is asked by looking up a folder under its swapped name. Nothing is written for that |
 | Paths outside the environment | Never opened. A `RECORD` is data and can name any file |
 | A file that is itself a link | Followed, because uv's `--link-mode symlink` installs files that way. A linked folder that leads out is not followed |
+| Metadata that is a link or a pipe | Not opened if it is a pipe or leads outside. uv's symlink mode links `METADATA` and `.pth` files to its cache, so for these two an outside link is no alarm |
+| A `RECORD` that does not list itself | "Not checked": it was probably cut off |
+| Harmless or intended overlaps | Exit code 1 stays strict, because a guess by name would be wrong for some. `--ignore` moves chosen paths to the notes |
 | Several Python versions in one folder | Refused with a list. Mixing them would make every `bin/pip` a clash |
 | Print a repair command | No. The report gives names only. A package name from a stranger does not belong in a line that people paste into a shell |
 
@@ -67,6 +70,12 @@ Left out: repairing, checking before an install, and a forecast of what an unins
 - A fault survived in the first run: deleting a line that escaped the DEL character in JSON changed nothing.
   Python's `json` module already does it, so the line was removed. Two more survived because the tests were
   too kind to damaged hashes and to compiled files with a hash. Both tests were made stricter.
+- An independent review of the first finished version found four things that contradicted the documents: a
+  pipe in the metadata blocked the program, a linked `RECORD` or `METADATA` showed lines of an outside file, a
+  `RECORD` cut at a line end gave exit code 0, and outside paths were looked up before they were refused. All
+  four have a test and a fault now. The review also found the wrong repair advice for `--target` folders and
+  for shared files that are gone while both packages are installed.
+- `tools/faults.py` did not check that the tests pass without a fault. It does now.
 - A mistake in the design would have been to say "reinstall the package that lost". That only turns the
   damage around. The advice is to keep one, remove the rest and then reinstall the one that stays.
 
@@ -130,7 +139,8 @@ downloaded. Nothing in these environments was made for this test.
   (section 3): the 868 extra rows, five of them missing, are compiled files that wheelclash ignores on purpose.
 
 No damage was found, so this measures false alarms and says nothing about how many real cases it would find.
-One person's Mac is a small sample.
+One person's Mac is a small sample. The counting script is not in the repository, because its input is a list of
+private paths. The numbers were the same again on 26 December, after the changes from the review.
 
 ## 6. Tests
 

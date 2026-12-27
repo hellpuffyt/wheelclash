@@ -67,7 +67,7 @@ tach 0.35.3 is damaged: 40 of its 49 files are gone
     tach/cache/__init__.py
     tach/cache/access.py
     and 35 more
-  Repair: reinstall tach.
+  Repair: reinstall tach (with pip: --force-reinstall --no-deps).
 
 Gone means deleted by hand or by uninstalling a package with the same files.
 ```
@@ -84,6 +84,7 @@ Gone means deleted by hand or by uninstalling a package with the same files.
 | `wheelclash` | The active environment (`VIRTUAL_ENV`, then `CONDA_PREFIX`), or else the one wheelclash is installed in |
 | `wheelclash PATH` | An environment, its Python program, a `site-packages` folder, or a folder made with `pip install --target` |
 | `wheelclash PATH --json` | The whole report. The text shows five files of each list, the JSON shows all |
+| `wheelclash PATH --ignore 'tests/*'` | Does not count damage to files whose `RECORD` path matches, and lists them as a note. Repeatable. `*` also matches `/` |
 
 | Exit code | Meaning |
 |---|---|
@@ -111,11 +112,12 @@ It reads `RECORD` itself, because Python's `importlib.metadata` leaves out files
 
 These count as "not checked" and lead to exit code 2:
 
-- packages without a readable `RECORD`: old formats, and those from Debian, Fedora, Homebrew and others
+- packages without a readable `RECORD` or with one that does not list itself: old formats, and those from Debian, Fedora, Homebrew and others
 - packages that conda or another manager installed. A clash with them is reported, but not their other files
 - a project that is recorded twice, in two versions
 - files outside the environment. They are never opened. With `pip install --target`, pip records commands
   that way
+- metadata files that are pipes, or links that lead out of the environment. Links to uv's cache are fine
 - shared files without a usable hash, and files that cannot be read
 
 Other folders on Python's path are only mentioned in a note: the source of an editable install, folders
@@ -127,18 +129,23 @@ from a `.pth` file, and the base Python of an environment with `--system-site-pa
   hand looks the same.
 - **Whether the damage matters to you.** Two packages can both install a `tests` folder that nobody imports.
   That is reported as damage, because the content is not what one of them installed. The same goes for a
-  package that replaces parts of another on purpose.
-- **Commands on Windows.** pip writes the time of the install into a command's `.exe` file. If two packages
-  install the same command, the two files differ even when they do the same, and that is reported as damage.
+  package that replaces parts of another on purpose. `--ignore` is for these cases.
+- **Whether two commands do the same.** pip and uv write different text into the same command, and on Windows
+  pip adds the time of the install. Two packages with the same command can then be reported as damage.
+- **A shortened `RECORD`.** One that was cut off is noticed only if the cut is before the row for `RECORD`
+  itself. Anything missing after that row is not noticed.
+- **How to repair a folder made with `pip install --target`.** pip cannot uninstall there, and keeps the first
+  copy of a shared file. Make the folder again.
 - **What happens at import.** Two packages with different files under the same import name can disturb each
   other without sharing a file. That is not found.
-- **Edits of the same size** in a file that only one package claims. Only shared files are hashed.
+- **Edits** in a file that only one package claims. Only shared files are hashed: another size, such as a
+  truncated file, is a note, and an edit of the same size is not seen.
 - **Files that no package claims.** They are not looked for.
 - **Anything before the install.** It checks what is there, not a requirements file.
 
-This kind of damage is rare. On 129 environments that were already on one Mac, with 4,609 packages, it
-found none: 120 ended with 0, and 9 with 2, because Homebrew leaves out the `RECORD` files. A
-false alarm is therefore probably rare too, but one Mac is not a survey.
+On 129 environments that were already on one Mac, with 4,609 packages, it
+found none: 120 ended with 0, and 9 with 2, because Homebrew leaves out the `RECORD` files.
+One Mac is not a survey.
 
 ## Comparison
 
@@ -159,7 +166,8 @@ switch it on. For a conda environment, use `conda doctor` as well.
 
 [detect-shadowed-modules](https://github.com/iloveitaly/detect-shadowed-modules) and
 [import-fork](https://github.com/itzjk/import-fork) look for packages that disturb each other without
-sharing a file.
+sharing a file. [ModuleGuard](https://github.com/ZJU-SEC/ModuleGuard) is research code that predicts such
+conflicts from package data.
 
 ## Tests
 
