@@ -144,25 +144,25 @@ private paths. The numbers were the same again on 26 December, after the changes
 
 ## 6. Tests
 
-51 tests, run on this Mac on 25 December 2026, on the last commit that changed the program or the tests. One of
-the tests uses the real pip and one the real uv, both offline.
+72 tests, run on this Mac on 27 December 2026, on the last commit that changed the program or the tests. One of
+the tests uses the real pip and two the real uv, all offline.
 
 ```text
 Python 3.10.21
-51 passed in 13.91s
+72 passed in 2.91s
 Python 3.11.4
-51 passed in 7.14s
+72 passed in 2.76s
 Python 3.12.14
-51 passed in 9.91s
+72 passed in 2.56s
 Python 3.13.15
-51 passed in 10.19s
+72 passed in 2.57s
 Python 3.14.7
-51 passed in 8.73s
+72 passed in 2.71s
 Python 3.15.3
-51 passed in 8.07s
+72 passed in 2.92s
 ```
 
-`tools/faults.py` puts 39 faults into copies of the program, one at a time. All 39 are noticed. Faults that
+`tools/faults.py` puts 49 faults into copies of the program, one at a time. All 49 are noticed. Faults that
 nobody thought of are not in that list. Coverage was not measured.
 
 ## 7. Not proven
@@ -172,6 +172,7 @@ nobody thought of are not in that list. Coverage was not measured.
 - **A case-sensitive disk** was only simulated in the tests. This Mac's disk ignores case.
 - **Real Debian and Fedora systems** were not tried. Their packages usually lack a `RECORD`, which gives exit
   code 2. Homebrew behaves that way and was tried.
+- **The real pairs of section 4 except tach and dtach** were not installed again after the changes from the review.
 - **`conda doctor`** was read, not run. A clash between a conda package and a pip package was only tested with
   a made-up environment.
 - **Poetry, PDM and other installers** were not tried on purpose. They write the same `RECORD`.

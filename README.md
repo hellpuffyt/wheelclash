@@ -178,7 +178,7 @@ python tools/faults.py
 ```
 
 The tests build small environments, and also install, overwrite, uninstall and repair two tiny wheels with
-the real pip and uv, without a network. `tools/faults.py` puts 39 faults into copies of the program, one at a
+the real pip and uv, without a network. `tools/faults.py` puts 49 faults into copies of the program, one at a
 time, and fails if the tests do not notice one. `tools/real_packages.py` repeats the comparison above.
 
 ## More
