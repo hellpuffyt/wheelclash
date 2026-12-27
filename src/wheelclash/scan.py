@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from itertools import groupby
 from pathlib import Path
+from posixpath import normpath
 from typing import Any, TextIO
 
 # These tools keep their own file lists. The RECORD in their packages can differ from what they installed.
@@ -310,7 +311,9 @@ def compare(
         state, mine = look(claims, len(names) > 1)
         row = claims[0].row
         damaged = any(packages[name].judged for name in names) if state == "missing" else not all(mine)
-        if damaged and any(fnmatchcase(claim.row, pattern) for claim in claims for pattern in ignore):
+        if damaged and any(
+            fnmatchcase(normpath(claim.row), pattern) for claim in claims for pattern in ignore
+        ):
             ignored.append(row)
             continue
         if state in ("missing", "changed"):

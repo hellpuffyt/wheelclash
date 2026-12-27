@@ -200,8 +200,14 @@ FAULTS = [
     ("scan.py", "if damaged and any(", "if False and any(", "--ignore does nothing"),
     (
         "scan.py",
-        "if damaged and any(fnmatchcase(claim.row, pattern)",
-        "if damaged and any(True",
+        "normpath(claim.row), pattern",
+        "claim.row, pattern",
+        "--ignore goes by the spelling of a path",
+    ),
+    (
+        "scan.py",
+        "fnmatchcase(normpath(claim.row), pattern) for claim",
+        "True for claim",
         "--ignore hides all damage",
     ),
     (

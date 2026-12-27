@@ -73,8 +73,11 @@ Left out: repairing, checking before an install, and a forecast of what an unins
 - An independent review of the first finished version found four things that contradicted the documents: a
   pipe in the metadata blocked the program, a linked `RECORD` or `METADATA` showed lines of an outside file, a
   `RECORD` cut at a line end gave exit code 0, and outside paths were looked up before they were refused. All
-  four have a test and a fault now. The review also found the wrong repair advice for `--target` folders and
+  four have a test and a fault now, but the check for a cut `RECORD` catches only a few cuts, because the row it
+  looks for stands near the top. The review also found the wrong repair advice for `--target` folders and
   for shared files that are gone while both packages are installed.
+- A second review found that `--ignore 'tests/*'` also hid `tests/../alpha/core.py`, a spelling that uv keeps. The
+  pattern is now compared with the place that a row points to.
 - `tools/faults.py` did not check that the tests pass without a fault. It does now.
 - A mistake in the design would have been to say "reinstall the package that lost". That only turns the
   damage around. The advice is to keep one, remove the rest and then reinstall the one that stays.
@@ -144,25 +147,25 @@ private paths. The numbers were the same again on 26 December, after the changes
 
 ## 6. Tests
 
-72 tests, run on this Mac on 27 December 2026, on the last commit that changed the program or the tests. One of
+73 tests, run on this Mac on 27 December 2026, on the last commit that changed the program or the tests. One of
 the tests uses the real pip and two the real uv, all offline.
 
 ```text
 Python 3.10.21
-72 passed in 2.91s
+73 passed in 4.27s
 Python 3.11.4
-72 passed in 2.76s
+73 passed in 3.72s
 Python 3.12.14
-72 passed in 2.56s
+73 passed in 3.02s
 Python 3.13.15
-72 passed in 2.57s
+73 passed in 3.62s
 Python 3.14.7
-72 passed in 2.71s
+73 passed in 3.23s
 Python 3.15.3
-72 passed in 2.92s
+73 passed in 3.42s
 ```
 
-`tools/faults.py` puts 49 faults into copies of the program, one at a time. All 49 are noticed. Faults that
+`tools/faults.py` puts 50 faults into copies of the program, one at a time. All 50 are noticed. Faults that
 nobody thought of are not in that list. Coverage was not measured.
 
 ## 7. Not proven

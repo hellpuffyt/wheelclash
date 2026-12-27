@@ -6,7 +6,7 @@ which installed packages did that to each other, and what is broken now.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/after-uninstall-dark.png">
-  <img src="docs/images/after-uninstall-light.png" width="760" alt="Terminal: pip check prints No broken requirements found. Then wheelclash prints DAMAGE FOUND: tach 0.35.3 is damaged, 40 of its 49 files are gone, among them tach/__init__.py. Repair: reinstall tach. The exit code is 1.">
+  <img src="docs/images/after-uninstall-light.png" width="760" alt="Terminal: pip check prints No broken requirements found. Then wheelclash prints DAMAGE FOUND: tach 0.35.3 is damaged, 40 of its 49 files are gone, among them tach/__init__.py. Repair: reinstall tach (with pip: --force-reinstall --no-deps). The exit code is 1.">
 </picture>
 
 Here `tach` and `dtach` were installed, and then `dtach` was uninstalled. `import tach.cli` fails.
@@ -133,7 +133,7 @@ from a `.pth` file, and the base Python of an environment with `--system-site-pa
 - **Whether two commands do the same.** pip and uv write different text into the same command, and on Windows
   pip adds the time of the install. Two packages with the same command can then be reported as damage.
 - **A shortened `RECORD`.** One that was cut off is noticed only if the cut is before the row for `RECORD`
-  itself. Anything missing after that row is not noticed.
+  itself. pip and uv put that row near the top, so most cuts are not noticed.
 - **How to repair a folder made with `pip install --target`.** pip cannot uninstall there, and keeps the first
   copy of a shared file. Make the folder again.
 - **What happens at import.** Two packages with different files under the same import name can disturb each
@@ -159,6 +159,7 @@ All four checks were run on the same environments, made with pip 26.3.1 and with
 | [uv's preview warning](https://github.com/astral-sh/uv/pull/13437) `detect-module-conflicts` | no, it warns during an install | only if one command installs both packages | no |
 | [`conda doctor`](https://docs.conda.io/projects/conda/en/latest/commands/doctor.html) (source read, not run) | conda environments | changed files of conda packages, not of pip packages | the same |
 | [wheel-collision-check](https://github.com/maomao-1937/wheel-collision-check) (README partly read) | no, 2 to 20 wheel files | yes, before the install | no |
+| [WheelBerth](https://github.com/Masanori-Spec/wheel-berth) (README partly read) | no, wheel files | yes, before the install | no |
 | [check-wheel-contents](https://github.com/jwodder/check-wheel-contents) (README partly read) | no, one wheel at a time, for its author | no | no |
 
 uv's warning comes earlier, which is better when it comes. If you install everything in one uv command,
@@ -178,7 +179,7 @@ python tools/faults.py
 ```
 
 The tests build small environments, and also install, overwrite, uninstall and repair two tiny wheels with
-the real pip and uv, without a network. `tools/faults.py` puts 49 faults into copies of the program, one at a
+the real pip and uv, without a network. `tools/faults.py` puts 50 faults into copies of the program, one at a
 time, and fails if the tests do not notice one. `tools/real_packages.py` repeats the comparison above.
 
 ## More

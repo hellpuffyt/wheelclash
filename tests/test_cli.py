@@ -74,6 +74,13 @@ def test_names_cannot_steer_the_terminal(env: Env, capsys: pytest.CaptureFixture
     assert safe("ä 日本") == "ä 日本"
 
 
+def test_ignore_goes_by_the_place_and_not_the_spelling(env: Env) -> None:
+    env.install("alpha", {"alpha/core.py": "a"})
+    env.install("beta", {"tests/../alpha/core.py": "b"})
+    assert main([str(env.root), "--ignore", "tests/*"]) == 1
+    assert main([str(env.root), "--ignore", "alpha/*"]) == 0
+
+
 def test_ignored_damage_is_a_note(env: Env, capsys: pytest.CaptureFixture[str]) -> None:
     env.install("one", {"tests/deep/a.py": "one", "README.md": "one", "one.py": "1", "tests/b.py": "one"})
     env.install("two", {"tests/deep/a.py": "two", "README.md": "two", "tests/b.py": "two"})
